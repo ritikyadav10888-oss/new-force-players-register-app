@@ -40,7 +40,7 @@ export async function GET(
     );
     const regIds = regs.map((r) => r.id as string);
     const { rows: players } = regIds.length
-      ? await query(`SELECT * FROM players WHERE registration_id = ANY($1::uuid[])`, [regIds])
+      ? await query(`SELECT * FROM players WHERE registration_id = ANY($1::uuid[]) ORDER BY created_at`, [regIds])
       : { rows: [] };
     const { rows: invites } = regIds.length
       ? await query(

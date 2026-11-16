@@ -389,6 +389,7 @@ export default function TournamentRegistrations({
         const mappedRegs = (regsData || []).map((r: any) => ({
           id: r.id,
           teamName: r.team_name,
+          createdAt: r.created_at,
           teamLogoUrl: r.team_logo_url,
           representative: r.representative,
           contact: r.contact,
@@ -484,11 +485,15 @@ export default function TournamentRegistrations({
     const extraFields = ((tournament.customFields || []) as FieldDef[]).filter(
       (f) => typeof f?.label === 'string' && f.label.trim() && f.label.trim().toLowerCase() !== 'team name'
     );
+    // Oldest first, so Team No. 1 is the first team that registered.
+    const regs = [...registrations].reverse();
+    const registeredOn = (reg: { createdAt?: string }) =>
+      reg.createdAt ? new Date(reg.createdAt).toLocaleString('en-IN') : '-';
     const headers = [
-      '#', 'Team name', 'Representative', 'Contact', ...extraFields.map((f) => f.label.trim()),
-      'Category', 'Fee (₹)', 'Payment status', 'Payment ID',
+      'Team No.', 'Team name', 'Representative', 'Contact', ...extraFields.map((f) => f.label.trim()),
+      'Category', 'Fee (₹)', 'Payment status', 'Payment ID', 'Registered on',
     ];
-    const rows = registrations.map((reg, i: number) => {
+    const rows = regs.map((reg, i: number) => {
       const lead: LeadPlayer = (reg.players || [])[0] || {};
       const cv = lead.customValues || {};
       const breakdown: FeeLine[] = Array.isArray(reg.feeBreakdown) ? reg.feeBreakdown : [];
@@ -507,12 +512,141 @@ export default function TournamentRegistrations({
         breakdown.reduce((sum, b) => sum + (Number(b?.fee) || 0), 0),
         excelSafeCell(reg.paymentStatus || '-'),
         excelSafeCell(reg.razorpayId || '-'),
+        registeredOn(reg),
       ];
     });
     const wb = XLSX.utils.book_new();
+    const playerCount = (reg: { players?: { dob?: unknown }[] }) => {
+      const entries = reg.players || [];
+      return entries[0] && !entries[0].dob ? entries.length - 1 : entries.length;
+    };
+    const countHeaders = ['Team No.', 'Team name', 'Registered on', 'Players'];
+    const countSheet = XLSX.utils.aoa_to_sheet([
+      ['Total teams enrolled', regs.length],
+      ['Total players', regs.reduce((sum, reg) => sum + playerCount(reg), 0)],
+      [],
+      countHeaders,
+      ...regs.map((reg, i) => [i + 1, rows[i][1], registeredOn(reg), playerCount(reg)]),
+    ]);
+    countSheet['!cols'] = [{ wch: 22 }, { wch: 28 }, { wch: 22 }, { wch: 10 }];
+    XLSX.utils.book_append_sheet(wb, countSheet, 'Team Numbers');
     const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
     applySheetColumnWidths(ws, headers);
     XLSX.utils.book_append_sheet(wb, ws, 'Teams');
+
+    const filled = (v: unknown) => v != null && !['', '-'].includes(String(v).trim());
+    type RosterPlayer = Record<string, unknown> & { customValues?: Record<string, string> };
+    const allPlayers: RosterPlayer[] = regs.flatMap((reg) => reg.players || []);
+    const playerFields = ([
+      ['Jersey number', 'jerseyNumber'], ['Jersey name', 'jerseyName'], ['Jersey size', 'jerseySize'],
+      ['Phone', 'phone'], ['Email', 'email'], ['DOB', 'dob'], ['Age', 'age'], ['Category', 'ageCategory'],
+      ['Gender', 'gender'],
+    ] as const).filter(([, key]) => allPlayers.some((p) => filled(p[key])));
+    // Old answers are also keyed by raw field ids; Team Name repeats the sheet's team.
+    const playerCustomLabels = [...new Set(allPlayers.flatMap((p) => Object.keys(p.customValues || {})))]
+      .filter((k) => !/^field_\d+$/.test(k) && k.trim().toLowerCase() !== 'team name')
+      .filter((k) => allPlayers.some((p) => filled(p.customValues?.[k])));
+    const rosterHeaders = ['#', 'Name', ...playerFields.map(([label]) => label), ...playerCustomLabels];
+    // The rep's team signup is saved as a DOB-less first entry; it is team info, not a player.
+    const teams = regs.map((reg) => {
+      const entries: RosterPlayer[] = reg.players || [];
+      const signup = entries[0] && !filled(entries[0].dob) ? entries[0] : null;
+      return { reg, signup, players: signup ? entries.slice(1) : entries };
+    });
+    const SAME_SIZE: Record<string, string> = { '2XL': 'XXL', '3XL': 'XXXL' };
+    const sizeOf = (p: RosterPlayer) => {
+      const s = filled(p.jerseySize) ? String(p.jerseySize).trim().toUpperCase() : 'Not given';
+      return SAME_SIZE[s] || s;
+    };
+    const SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', 'XXXL', '3XL', '4XL', '5XL', '6XL'];
+    const rank = (s: string) => (SIZE_ORDER.includes(s) ? SIZE_ORDER.indexOf(s) : s === 'Not given' ? 999 : 500);
+    // S–XXL always get a column, even at 0, so every team's counts line up.
+    const sizes = [...new Set(['S', 'M', 'L', 'XL', 'XXL', ...teams.flatMap((t) => t.players.map(sizeOf))])].sort(
+      (a, b) => rank(a) - rank(b) || a.localeCompare(b)
+    );
+    const countSizes = (players: RosterPlayer[]) => sizes.map((s) => players.filter((p) => sizeOf(p) === s).length);
+    const allRoster = teams.flatMap((t) => t.players);
+
+    const summaryHeaders = ['Team No.', 'Team name', 'Category', 'Players', ...sizes];
+    const summary = XLSX.utils.aoa_to_sheet([
+      summaryHeaders,
+      ...teams.map((t, i) => [i + 1, rows[i][1], rows[i][4 + extraFields.length], t.players.length, ...countSizes(t.players)]),
+      ['', 'Total', '', allRoster.length, ...countSizes(allRoster)],
+    ]);
+    applySheetColumnWidths(summary, summaryHeaders);
+    XLSX.utils.book_append_sheet(wb, summary, 'Team Summary');
+
+    const jersey = XLSX.utils.aoa_to_sheet([
+      ['Jersey size', 'Count'],
+      ...sizes.map((s, n) => [s, countSizes(allRoster)[n]]),
+      ['Total', allRoster.length],
+    ]);
+    applySheetColumnWidths(jersey, ['Jersey size', 'Count']);
+    XLSX.utils.book_append_sheet(wb, jersey, 'Jersey Summary');
+
+    const rosterRow = (p: RosterPlayer, n: number) => [
+      n + 1,
+      excelSafeCell(p.name || '-'),
+      ...playerFields.map(([, key]) => excelSafeCell(filled(p[key]) ? p[key] : '-')),
+      ...playerCustomLabels.map((k) => excelSafeCell(p.customValues?.[k] || '-')),
+    ];
+    const allHeaders = ['Team No.', 'Team name', ...rosterHeaders];
+    const allSheet = XLSX.utils.aoa_to_sheet([
+      allHeaders,
+      ...teams.flatMap((t, i) => t.players.map((p, n) => [i + 1, rows[i][1], ...rosterRow(p, n)])),
+    ]);
+    applySheetColumnWidths(allSheet, allHeaders);
+    XLSX.utils.book_append_sheet(wb, allSheet, 'All Players');
+
+    const teamInfo = (signup: RosterPlayer | null, i: number) => [
+      ...headers.slice(1).map((label, col) => [label, rows[i][col + 1]]),
+      ...playerCustomLabels
+        .filter((k) => filled(signup?.customValues?.[k]))
+        .map((k) => [k, excelSafeCell(signup?.customValues?.[k])]),
+    ];
+    const jerseyRows = (players: RosterPlayer[]) => [
+      ['Jersey size', ...sizes, 'Total'],
+      ['Count', ...countSizes(players), players.length],
+    ];
+
+    // Everything in one sheet: overall totals, then each team's details, jersey counts and players.
+    const oneSheet = XLSX.utils.aoa_to_sheet([
+      ['Total teams enrolled', teams.length],
+      ['Total players', allRoster.length],
+      ...jerseyRows(allRoster),
+      [],
+      ...teams.flatMap(({ signup, players }, i) => [
+        [],
+        [`TEAM NO. ${i + 1}`, rows[i][1]],
+        ...teamInfo(signup, i),
+        ['Players enrolled', players.length],
+        ...jerseyRows(players),
+        [],
+        rosterHeaders,
+        ...players.map((p, n) => rosterRow(p, n)),
+      ]),
+    ]);
+    oneSheet['!cols'] = [{ wch: 22 }, { wch: 28 }, ...rosterHeaders.slice(2).map(() => ({ wch: 16 }))];
+    XLSX.utils.book_append_sheet(wb, oneSheet, 'All Teams');
+    wb.SheetNames = ['All Teams', ...wb.SheetNames.filter((n) => n !== 'All Teams')];
+
+    const usedSheetNames = new Set(['All Teams', 'Team Numbers', 'Teams', 'Team Summary', 'Jersey Summary', 'All Players']);
+    teams.forEach(({ reg, signup, players }, i: number) => {
+      const info = teamInfo(signup, i);
+      const roster = players.map(rosterRow);
+      const teamSizes = countSizes(players);
+      const sheet = XLSX.utils.aoa_to_sheet([
+        ...info,
+        ['Players', roster.length],
+        ['Jersey sizes', sizes.filter((_, n) => teamSizes[n]).map((s) => `${s}: ${teamSizes[sizes.indexOf(s)]}`).join(', ') || '-'],
+        [],
+        rosterHeaders,
+        ...roster,
+      ]);
+      applySheetColumnWidths(sheet, rosterHeaders);
+      sheet['!cols'] = [{ wch: 16 }, { wch: 28 }, ...(sheet['!cols'] || []).slice(2)];
+      XLSX.utils.book_append_sheet(wb, sheet, sanitizeExcelSheetName(String(reg.teamName || 'Team'), usedSheetNames));
+    });
     const safeName = String(tournament.name || 'tournament')
       .replace(/[^a-z0-9]+/gi, '_')
       .replace(/^_+|_+$/g, '')
@@ -916,6 +1050,21 @@ export default function TournamentRegistrations({
             appendDataSheet(wb, label, headers, categoryRows, usedSheetNames);
           }
         }
+      }
+    } else if (tournament.formConfig?.singleEventPick) {
+      // One-choice forms (e.g. Participant / Audience): one sheet per option, in form order.
+      const picked = new Map<string, string[]>(
+        registrations.map((reg) => [String(reg.id), (reg.selectedSports || []).map(String)])
+      );
+      const events: SportEntry[] = sportsConfigList;
+      for (const ev of events) {
+        const evRows = rows.filter((row) => picked.get(row[0])?.some((s) => s === ev.id || s === ev.name));
+        if (evRows.length) appendDataSheet(wb, ev.name, headers, evRows, usedSheetNames);
+      }
+      const known = new Set(events.flatMap((ev) => [ev.id, ev.name]));
+      const otherRows = rows.filter((row) => !picked.get(row[0])?.some((s) => known.has(s)));
+      if (otherRows.length || !wb.SheetNames.length) {
+        appendDataSheet(wb, 'No option picked', headers, otherRows, usedSheetNames);
       }
     } else {
       appendDataSheet(wb, 'Players', headers, rows, usedSheetNames);

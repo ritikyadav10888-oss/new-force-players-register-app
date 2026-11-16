@@ -2027,6 +2027,10 @@ export default function RegisterPage({ params }: PageProps) {
     (!requireDisciplinePick || selectedDisciplines.length > 0);
 
   const usesEligibleEvents = multiSport && (sportsConfig.length > 1 || matrixActive);
+  /** form_config.singleEventPick: picking an event replaces the previous pick (e.g. Participant or Audience). */
+  const singleEventPick = Boolean((formConfigRaw as { singleEventPick?: unknown }).singleEventPick);
+  // One-choice forms without age categories skip the date-of-birth hints; every other form keeps them.
+  const hasAgeCategories = !singleEventPick || ageCategoryOptions.length > 0;
   const playerEventPicker =
     usesEligibleEvents ? (
       <div className={styles.enrollmentStep} style={{ gridColumn: '1 / -1' }}>
@@ -2034,14 +2038,16 @@ export default function RegisterPage({ params }: PageProps) {
           <h3 className={styles.sportsPickerTitle}>
             {sportsSectionCopy.label || 'Eligible events'}
           </h3>
-          <p className={styles.sportsPickerHint}>
-            Your category is set from date of birth. Eligible events follow that category and gender.
-          </p>
+          {hasAgeCategories ? (
+            <p className={styles.sportsPickerHint}>
+              Your category is set from date of birth. Eligible events follow that category and gender.
+            </p>
+          ) : null}
           {sportsSectionCopy.description ? (
             <p className={styles.sportsPickerHint}>{sportsSectionCopy.description}</p>
           ) : null}
         </div>
-        {!eligibilityPerson?.dob ? (
+        {!hasAgeCategories ? null : !eligibilityPerson?.dob ? (
           <p className={styles.sportsPickerTotalWarn}>
             Enter date of birth to see your category and events.
           </p>
@@ -2175,7 +2181,9 @@ export default function RegisterPage({ params }: PageProps) {
                               setSelectedSportIds((prev) =>
                                 prev.includes(s.id)
                                   ? prev.filter((id) => id !== s.id)
-                                  : [...prev, s.id]
+                                  : singleEventPick
+                                    ? [s.id]
+                                    : [...prev, s.id]
                               );
                             }}
                           />
@@ -3210,7 +3218,8 @@ export default function RegisterPage({ params }: PageProps) {
               ) && (
                 <div className={styles.summaryBlock}>
                   <h3>
-                    <Award size={18} /> Sports profile & custom fields
+                    <Award size={18} />{' '}
+                    {singleEventPick ? 'Your details' : 'Sports profile & custom fields'}
                   </h3>
                   
                   {isSportsProfileShown(config.cricketProfile) && parseSportRoles(tournament?.sport, individualPlayer.role).length > 0 && (
@@ -3286,7 +3295,7 @@ export default function RegisterPage({ params }: PageProps) {
             {payable.selected.length > 0 ? (
               <div className={styles.summaryBlock} style={{ marginTop: '1rem' }}>
                 <h3>
-                  <Trophy size={18} /> Selected sports
+                  <Trophy size={18} /> {(singleEventPick && sportsSectionCopy.label) || 'Selected sports'}
                 </h3>
                 {selectedAgeCategory ? (
                   <p style={{ margin: '0.4rem 0', color: '#cbd5e1' }}>
@@ -3460,7 +3469,7 @@ export default function RegisterPage({ params }: PageProps) {
                 <div className={styles.successMeta} style={{ width: '100%', maxWidth: '500px' }}>
                   {payable.selected.length > 0 ? (
                     <p style={{ margin: '0.4rem 0' }}>
-                      <strong>Selected sports:</strong>{' '}
+                      <strong>{(singleEventPick && sportsSectionCopy.label) || 'Selected sports'}:</strong>{' '}
                       {payable.selected.map((sport) => sport.name).join(', ')}
                     </p>
                   ) : null}

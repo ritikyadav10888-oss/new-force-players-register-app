@@ -5,6 +5,7 @@ import { Search, Users, Download, Plus, Pencil, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminFetch } from '@/lib/auth/admin-client';
 import * as XLSX from 'xlsx';
+import { TEAM_INFO_ONLY_TOURNAMENT_IDS } from '@/lib/team-info-only';
 import styles from './players.module.css';
 
 const EXCEL_MAX_CELL_CHARS = 32767;
@@ -317,6 +318,30 @@ export default function PlayersDatabase() {
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Players');
+
+    // Team-only tournaments (LPL): one extra sheet per team, players in join order.
+    const teams = new Map<string, PlayerRow[]>();
+    for (const p of [...players].reverse()) {
+      if (!p.registrationId || !TEAM_INFO_ONLY_TOURNAMENT_IDS.has(p.tournamentId || '')) continue;
+      teams.set(p.registrationId, [...(teams.get(p.registrationId) || []), p]);
+    }
+    const usedNames = new Set(['Players']);
+    for (const entries of teams.values()) {
+      // The rep's team signup is a DOB-less first entry, not a player.
+      const roster = entries[0] && !entries[0].dob ? entries.slice(1) : entries;
+      const base = (entries[0].teamName || 'Team').replace(/[\\/?*[\]:]/g, ' ').trim().slice(0, 31) || 'Team';
+      let name = base;
+      for (let n = 1; usedNames.has(name); n++) name = `${base.slice(0, 31 - `${n}`.length - 3)} (${n})`;
+      usedNames.add(name);
+      const teamHeaders = ['#', ...headers.filter((h) => h !== 'Tournament')];
+      const teamRows = roster.map((p, i) => [
+        i + 1,
+        ...[p.name, p.phone, p.email, p.teamName, p.role, p.age, p.dob, p.gender].map((v) => excelSafeCell(v || '-')),
+      ]);
+      const teamWs = XLSX.utils.aoa_to_sheet([teamHeaders, ...teamRows]);
+      teamWs['!cols'] = teamHeaders.map((h) => ({ wch: h === 'Player Name' || h === 'Team / Solo' ? 28 : 14 }));
+      XLSX.utils.book_append_sheet(wb, teamWs, name);
+    }
     XLSX.writeFile(wb, 'global_players_database.xlsx', { compression: true });
   };
 
