@@ -1469,7 +1469,7 @@ export default function EditTournament({ params }: PageProps) {
                 <h3 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--primary)' }}>Team Info Field Builder</h3>
                 <p style={{ color: 'var(--muted)', fontSize: '0.875rem', marginTop: '0.25rem' }}>
                   Extra questions about the team itself (e.g. City, Kit Color) — asked once per team, not per player.
-                  Shown on the team invite start form and answered by the representative.
+                  Shown on the Team Info step of the registration form and the team invite start form, answered by the representative.
                 </p>
               </div>
               <button

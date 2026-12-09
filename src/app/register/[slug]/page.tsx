@@ -15,7 +15,7 @@ import {
   toggleCricketRoleString,
 } from '@/lib/cricket-roles';
 import { isSportsProfileShown, resolveSportsProfileForTournament, visibleFieldOrder, normalizeFieldOrder, resolveStandardFieldLabel, customFieldOrderKey } from '@/lib/form-config';
-import { getCustomValue, parseCustomFields, setCustomValue, validateCustomFieldAnswers } from '@/lib/custom-fields';
+import { getCustomValue, parseCustomFields, resolveCustomFieldValidation, sanitizeCustomFieldInput, setCustomValue, validateCustomFieldAnswers } from '@/lib/custom-fields';
 import {
   isCricketSport,
   isFootballSport,
@@ -148,6 +148,8 @@ export default function RegisterPage({ params }: PageProps) {
   const [enrollmentGender, setEnrollmentGender] = useState<string>('');
   const [selectedDisciplines, setSelectedDisciplines] = useState<string[]>([]);
   const [teamsBySport, setTeamsBySport] = useState<Record<string, string>>({});
+  // Answers to the admin's Team Info Field Builder questions, keyed by label.
+  const [teamFieldValues, setTeamFieldValues] = useState<Record<string, string>>({});
   const [teamOccupancy, setTeamOccupancy] = useState<TeamOccupancyMap>({});
   const confirmedPaymentIdRef = useRef<string | null>(null);
   const paymentCompletionLockRef = useRef(false);
@@ -1358,6 +1360,7 @@ export default function RegisterPage({ params }: PageProps) {
 
     const basePayload = {
       tournamentId: tournament.id,
+      ...(isTeamFlow && requireTeamIdentityPay ? { teamCustomValues: teamFieldValues } : {}),
       teamName: resolvedTeamName,
       representative: isTeamFlow
         ? requireTeamIdentityPay
@@ -2726,9 +2729,57 @@ export default function RegisterPage({ params }: PageProps) {
                   />
                 </div>
               ))}
+            {parseCustomFields(tournament.teamCustomFields).length > 0 ? (
+              <>
+                {parseCustomFields(tournament.teamCustomFields).map((field) => {
+                  const rule = resolveCustomFieldValidation(field);
+                  return (
+                    <div className={styles.formGroup} key={field.id}>
+                      <label>
+                        {field.label}
+                        {field.required ? <span style={{ color: 'var(--error)' }}> *</span> : null}
+                      </label>
+                      {field.type === 'select' || field.type === 'category' ? (
+                        <select
+                          required={field.required}
+                          value={teamFieldValues[field.label] || ''}
+                          onChange={(e) => setTeamFieldValues((prev) => ({ ...prev, [field.label]: e.target.value }))}
+                        >
+                          <option value="">-- Select {field.label} --</option>
+                          {(field.type === 'category'
+                            ? ageCategoryOptions.map((c) => c.name)
+                            : (field.options || '').split(',').map((o) => o.trim()).filter(Boolean)
+                          ).map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type={rule.htmlType || (field.type === 'number' ? 'number' : 'text')}
+                          inputMode={rule.inputMode}
+                          pattern={rule.pattern}
+                          minLength={rule.minLength}
+                          maxLength={rule.maxLength}
+                          title={rule.message}
+                          required={field.required}
+                          placeholder={`Enter ${field.label.toLowerCase()}${rule.hint ? ` (${rule.hint})` : ''}`}
+                          value={teamFieldValues[field.label] || ''}
+                          onChange={(e) =>
+                            setTeamFieldValues((prev) => ({
+                              ...prev,
+                              [field.label]: sanitizeCustomFieldInput(field, e.target.value),
+                            }))
+                          }
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </>
+            ) : null}
             </div>
 
-            <div className={styles.formActions}>
+            <div className={`${styles.formActions} ${styles.formActionsSpaced}`}>
               <button type="button" onClick={() => setStep(1)} className="btn-secondary">Back</button>
               <button type="submit" className="btn-primary">
                 {teamInfoOnly ? 'Next: Review & Pay' : 'Next: Add Players'}
