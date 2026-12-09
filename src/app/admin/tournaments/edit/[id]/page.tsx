@@ -949,11 +949,12 @@ export default function EditTournament({ params }: PageProps) {
           </div>
 
           <div className={styles.formGroup}>
-            <label htmlFor="organizerPhone">Organizer Phone <span style={{ color: 'var(--muted)', fontWeight: 400 }}>(optional)</span></label>
-            <input 
-              type="tel" 
-              id="organizerPhone" 
-              name="organizerPhone" 
+            <label htmlFor="organizerPhone">Organizer Contacts <span style={{ color: 'var(--muted)', fontWeight: 400 }}>(optional, one per line: name - phone, or email)</span></label>
+            <textarea
+              id="organizerPhone"
+              name="organizerPhone"
+              rows={3}
+              placeholder={'Viraj Bhalekar - 9321279077\nHarshita Kadam - 9167158983\ncollege@gmail.com'}
               value={formData.organizerPhone}
               onChange={handleChange}
             />

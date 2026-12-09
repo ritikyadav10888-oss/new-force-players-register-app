@@ -3,6 +3,7 @@
 import { toast } from 'sonner';
 
 import { Fragment, use, useState, useEffect, useRef } from 'react';
+import { OrganizerContactLinks, organizerContacts } from '@/components/OrganizerContactLinks';
 import { Trophy, Calendar, MapPin, User, Image as ImageIcon, ChevronRight, CheckCircle2, Mail, Phone, Award, Users, AlertTriangle, Plus, Minus, FileText, ClipboardList, ScrollText } from 'lucide-react';
 import styles from './register.module.css';
 import {
@@ -562,6 +563,9 @@ export default function RegisterPage({ params }: PageProps) {
         // ignore
       }
       if (typeof parsed?.termsAccepted === 'boolean') setTermsAccepted(parsed.termsAccepted);
+      if (parsed?.teamFieldValues && typeof parsed.teamFieldValues === 'object') {
+        setTeamFieldValues(parsed.teamFieldValues);
+      }
       if (parsed?.teamInfo && typeof parsed.teamInfo === 'object') {
         setTeamInfo((prev) => ({ ...prev, ...parsed.teamInfo }));
       }
@@ -624,6 +628,7 @@ export default function RegisterPage({ params }: PageProps) {
           selectedDisciplines,
           teamsBySport,
           teamInfo: { ...teamInfo, logo: stripData(teamInfo.logo) },
+          teamFieldValues,
           playerCount,
           teamPlayers: teamPlayers.map((p) => ({ ...p, photo: stripData(p.photo || '') })),
           individualPlayer: { ...individualPlayer, photo: stripData(individualPlayer.photo || '') },
@@ -650,6 +655,7 @@ export default function RegisterPage({ params }: PageProps) {
     selectedDisciplines,
     teamsBySport,
     teamInfo,
+    teamFieldValues,
     playerCount,
     teamPlayers,
     individualPlayer,
@@ -2391,9 +2397,7 @@ export default function RegisterPage({ params }: PageProps) {
                 <div>
                   <p style={{ color: '#64748b', fontSize: '0.75rem', textTransform: 'uppercase', fontWeight: 600 }}>Contact Info</p>
                   <p style={{ color: 'white', fontSize: '0.9rem', fontWeight: 500, margin: 0 }}>
-                    <a href={`tel:${tournament.organizerPhone}`} style={{ color: 'var(--theme-color)', textDecoration: 'none' }}>
-                      📞 {tournament.organizerPhone}
-                    </a>
+                    <OrganizerContactLinks raw={tournament.organizerPhone} />
                   </p>
                 </div>
               ) : null}
@@ -2448,11 +2452,7 @@ export default function RegisterPage({ params }: PageProps) {
                     <strong>{tournament.organizerName}</strong>
                   </p>
                 ) : null}
-                {tournament.organizerPhone ? (
-                  <a href={`tel:${tournament.organizerPhone}`} className={styles.orgContactRow}>
-                    <Phone size={15} aria-hidden /> {tournament.organizerPhone}
-                  </a>
-                ) : null}
+                <OrganizerContactLinks raw={tournament.organizerPhone} className={styles.orgContactRow} />
               </div>
             )}
 
@@ -2852,6 +2852,13 @@ export default function RegisterPage({ params }: PageProps) {
                 return;
               }
               if (perPlayerSports) {
+                for (const sport of payable.selected) {
+                  const group = teamPlayers.slice(0, playerCount).filter((p) => sportOfPlayer(p) === sport.id);
+                  if (mergeSamePlayers(group).length < group.length) {
+                    toast.error(`${sport.name}: the same player is entered twice. Each player in a sport must be a different person.`);
+                    return;
+                  }
+                }
                 const sportsErr = perPlayerSportsError(payable.selected, teamPlayers.slice(0, playerCount));
                 if (sportsErr) {
                   toast.error(sportsErr);
@@ -3832,12 +3839,7 @@ export default function RegisterPage({ params }: PageProps) {
                       {tournament.organizerPhone ? (
                         <p style={{ margin: '0.4rem 0' }}>
                           <strong>Organizer number:</strong>{' '}
-                          <a
-                            href={`tel:${tournament.organizerPhone}`}
-                            style={{ color: 'var(--theme-color)', textDecoration: 'none' }}
-                          >
-                            {tournament.organizerPhone}
-                          </a>
+                          <OrganizerContactLinks raw={tournament.organizerPhone} />
                         </p>
                       ) : null}
                     </>
@@ -3858,7 +3860,7 @@ export default function RegisterPage({ params }: PageProps) {
                   ) : tournament.organizerPhone ? (
                     <p style={{ margin: '0.4rem 0', color: '#10b981' }}>
                       For jersey and team updates, contact the organizer at{' '}
-                      <strong>{tournament.organizerPhone}</strong>.
+                      <strong>{organizerContacts(tournament.organizerPhone).map((c) => c.text).join(', ')}</strong>.
                     </p>
                   ) : null}
                 </div>
@@ -4004,7 +4006,7 @@ export default function RegisterPage({ params }: PageProps) {
                 {!duplicateData.sameRoster && (
                   <>
                     {' '}Contact the organizer
-                    {tournament.organizerPhone ? ` at ${tournament.organizerPhone}` : ''} if you need help.
+                    {tournament.organizerPhone ? ` at ${organizerContacts(tournament.organizerPhone).map((c) => c.text).join(', ')}` : ''} if you need help.
                   </>
                 )}
               </p>

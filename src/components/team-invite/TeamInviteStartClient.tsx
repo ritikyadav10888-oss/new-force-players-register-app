@@ -1,6 +1,7 @@
 'use client';
 
 import { toast } from 'sonner';
+import { OrganizerContactLinks } from '@/components/OrganizerContactLinks';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -736,11 +737,7 @@ export default function TeamInviteStartClient({ slug, tournament }: Props) {
                       <strong>{tournament.organizerName}</strong>
                     </p>
                   ) : null}
-                  {tournament.organizerPhone ? (
-                    <a href={`tel:${tournament.organizerPhone}`} className={styles.orgContactRow}>
-                      <Phone size={15} aria-hidden /> {tournament.organizerPhone}
-                    </a>
-                  ) : null}
+                  <OrganizerContactLinks raw={tournament.organizerPhone} className={styles.orgContactRow} />
                 </div>
               )}
 
