@@ -524,3 +524,23 @@ export function perPlayerSportsError(
   }
   return null;
 }
+
+/** Per-sport rosters: the same person (name + phone + DOB) entered under several sports becomes one player with all those sports. */
+export function mergeSamePlayers<T extends { name?: string; phone?: string; dob?: string; sportIds?: string[] }>(
+  players: T[]
+): T[] {
+  const out: T[] = [];
+  const byKey = new Map<string, T>();
+  for (const p of players) {
+    const key = [String(p.phone || '').trim(), String(p.name || '').trim().toLowerCase(), String(p.dob || '').trim()].join('|');
+    const seen = key !== '||' ? byKey.get(key) : undefined;
+    if (seen) {
+      seen.sportIds = [...new Set([...(seen.sportIds || []), ...(p.sportIds || [])])];
+      continue;
+    }
+    const copy = { ...p, sportIds: [...(p.sportIds || [])] };
+    out.push(copy);
+    if (key !== '||') byKey.set(key, copy);
+  }
+  return out;
+}

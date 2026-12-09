@@ -2,7 +2,7 @@
 
 import { toast } from 'sonner';
 
-import { use, useState, useEffect, useRef } from 'react';
+import { Fragment, use, useState, useEffect, useRef } from 'react';
 import { Trophy, Calendar, MapPin, User, Image as ImageIcon, ChevronRight, CheckCircle2, Mail, Phone, Award, Users, AlertTriangle, Plus, Minus, FileText, ClipboardList, ScrollText } from 'lucide-react';
 import styles from './register.module.css';
 import {
@@ -44,6 +44,7 @@ import {
   teamSportsFromSelection,
   type SportEntry,
   type TeamOccupancyMap,
+  mergeSamePlayers,
   perPlayerSportsError,
 } from '@/lib/multi-sport';
 import TeamInviteStartClient from '@/components/team-invite/TeamInviteStartClient';
@@ -948,6 +949,31 @@ export default function RegisterPage({ params }: PageProps) {
     setStep(s => s + 1);
   };
 
+  // Per-sport rosters: each roster entry belongs to one sport (sportIds[0]); entries stay grouped by sport.
+  const sportOfPlayer = (p: { sportIds?: string[] } | undefined) => p?.sportIds?.[0] || '';
+  const syncSportRosters = (selected: SportEntry[]) => {
+    const next: ReturnType<typeof emptyRegisterPlayer>[] = [];
+    for (const sport of selected) {
+      const group = teamPlayers.slice(0, playerCount).filter((p) => sportOfPlayer(p) === sport.id);
+      while (group.length < sport.minPlayers) group.push({ ...emptyRegisterPlayer(), sportIds: [sport.id] });
+      next.push(...group.slice(0, sport.maxPlayers));
+    }
+    setTeamPlayers(next);
+    setPlayerCount(next.length);
+  };
+  const addSportPlayer = (sportId: string) => {
+    const lastIdx = teamPlayers.slice(0, playerCount).map(sportOfPlayer).lastIndexOf(sportId);
+    const next = [...teamPlayers.slice(0, playerCount)];
+    next.splice(lastIdx + 1, 0, { ...emptyRegisterPlayer(), sportIds: [sportId] });
+    setTeamPlayers(next);
+    setPlayerCount(next.length);
+  };
+  const removeSportPlayer = (idx: number) => {
+    const next = teamPlayers.slice(0, playerCount).filter((_, i) => i !== idx);
+    setTeamPlayers(next);
+    setPlayerCount(next.length);
+  };
+
   /** Block leaving player details if DOB is outside tournament age categories. */
   const validatePlayersAgeCategories = (
     players: { dob?: string }[],
@@ -1383,7 +1409,7 @@ export default function RegisterPage({ params }: PageProps) {
       precreatedTeamId,
       teamsBySport: resolvedTeamsBySport,
       players: isTeamFlow
-        ? teamPlayers.slice(0, rosterSize).map(toPlayerPayload)
+        ? (perPlayerPay ? mergeSamePlayers(teamPlayers.slice(0, rosterSize)) : teamPlayers.slice(0, rosterSize)).map(toPlayerPayload)
         : [toPlayerPayload(individualPlayer)],
     };
 
@@ -2558,7 +2584,10 @@ export default function RegisterPage({ params }: PageProps) {
                 return;
               }
               if (teamInfoOnly) finishTeamInfoOnly();
-              else nextStep();
+              else {
+                if (perPlayerSports) syncSportRosters(payable.selected);
+                nextStep();
+              }
             }}
             className={`glass-panel animate-fade-in delay-100 ${styles.card}`}
           >
@@ -2889,12 +2918,12 @@ export default function RegisterPage({ params }: PageProps) {
                     : !showPlayerRoster
                       ? 'Fill in this registration form'
                       : perPlayerSports
-                        ? `Tick the sports each player plays. ${payable.selected
+                        ? `Add each sport's players. Same person in two sports? Enter the same name, phone and date of birth in both. ${payable.selected
                             .map((s) => {
                               const n = teamPlayers
                                 .slice(0, playerCount)
                                 .filter((p) => p?.sportIds?.includes(s.id)).length;
-                              return `${s.name} ${n} (${s.minPlayers === s.maxPlayers ? s.minPlayers : `${s.minPlayers}–${s.maxPlayers}`})`;
+                              return `${s.name} ${n}/${s.maxPlayers}`;
                             })
                             .join(' · ')}`
                       : (rosterMin || 1) > 1
@@ -2903,7 +2932,7 @@ export default function RegisterPage({ params }: PageProps) {
                 </p>
               </div>
               
-              {!isSoloDoubles && showPlayerRoster && (
+              {!isSoloDoubles && showPlayerRoster && !perPlayerSports && (
                 <div className={styles.playerCountWidget}>
                   <span className={styles.playerCountLabel}>Players to register</span>
 
@@ -2938,8 +2967,24 @@ export default function RegisterPage({ params }: PageProps) {
               <p className={styles.sportsPickerHint}>Choose a type to open its form.</p>
             ) : (
             <div className={styles.playersList}>
-              {teamPlayers.slice(0, showPlayerRoster ? playerCount : 1).map((player, idx) => (
-                <div key={idx} className={`glass-panel ${styles.playerCard} animate-slide-in-right delay-${Math.min(idx * 100, 400)}`}>
+              {teamPlayers.slice(0, showPlayerRoster ? playerCount : 1).map((player, idx, list) => {
+                const sport = perPlayerSports ? payable.selected.find((s) => s.id === sportOfPlayer(player)) : undefined;
+                const sportCount = sport ? list.filter((p) => sportOfPlayer(p) === sport.id).length : 0;
+                const sportPos = sport ? list.slice(0, idx + 1).filter((p) => sportOfPlayer(p) === sport.id).length : 0;
+                const firstOfSport = Boolean(sport) && sportPos === 1;
+                const lastOfSport = Boolean(sport) && sportPos === sportCount;
+                return (
+                <Fragment key={idx}>
+                {firstOfSport && sport ? (
+                  <h3 className={styles.sportsPickerTitle} style={{ margin: idx === 0 ? '0 0 0.5rem' : '1.5rem 0 0.5rem' }}>
+                    {sport.name}{' '}
+                    <span style={{ fontWeight: 400, fontSize: '0.85rem', color: 'var(--muted)' }}>
+                      {sportCount}/{sport.maxPlayers} players
+                      {sport.minPlayers !== sport.maxPlayers ? ` · min ${sport.minPlayers}` : ''}
+                    </span>
+                  </h3>
+                ) : null}
+                <div className={`glass-panel ${styles.playerCard} animate-slide-in-right delay-${Math.min(idx * 100, 400)}`}>
                   <div className={styles.playerHeader}>
                     <div className={styles.playerAvatar}>
                       <User size={20} />
@@ -2949,10 +2994,22 @@ export default function RegisterPage({ params }: PageProps) {
                         ? idx === 0
                           ? 'You'
                           : 'Partner'
-                        : showPlayerRoster
-                          ? `Player ${idx + 1}`
-                          : selectedEntryForm?.name || 'Your details'}
+                        : sport
+                          ? `${sport.name} · Player ${sportPos}`
+                          : showPlayerRoster
+                            ? `Player ${idx + 1}`
+                            : selectedEntryForm?.name || 'Your details'}
                     </h3>
+                    {sport && sportCount > sport.minPlayers ? (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        style={{ marginLeft: 'auto', padding: '0.3rem 0.75rem', fontSize: '0.8rem' }}
+                        onClick={() => removeSportPlayer(idx)}
+                      >
+                        Remove
+                      </button>
+                    ) : null}
                   </div>
                   
                   <div className={styles.formGrid}>
@@ -3017,45 +3074,22 @@ export default function RegisterPage({ params }: PageProps) {
                         }}
                       />
                     ) : null}
-                    {perPlayerSports ? (
-                      <div className={styles.enrollmentStep} style={{ gridColumn: '1 / -1' }}>
-                        <h3 className={styles.sportsPickerTitle}>Sports this player plays *</h3>
-                        <div className={styles.sportsOptions}>
-                          {payable.selected.map((s) => {
-                            const checked = Boolean(player?.sportIds?.includes(s.id));
-                            return (
-                              <label
-                                key={s.id}
-                                className={`${styles.sportOption}${checked ? ` ${styles.sportOptionChecked}` : ''}`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  className={styles.sportOptionCheck}
-                                  checked={checked}
-                                  onChange={() =>
-                                    setTeamPlayers((prev) =>
-                                      prev.map((p, i) => {
-                                        if (i !== idx) return p;
-                                        const ids: string[] = Array.isArray(p.sportIds) ? p.sportIds : [];
-                                        return {
-                                          ...p,
-                                          sportIds: ids.includes(s.id) ? ids.filter((id) => id !== s.id) : [...ids, s.id],
-                                        };
-                                      })
-                                    )
-                                  }
-                                />
-                                <span className={styles.sportOptionName}>{s.name}</span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : null}
                     {idx === 0 && !perPlayerSports && (playerFormOnYes || selectedEntryForm?.openMode !== 'new') ? playerEventPicker : null}
                   </div>
                 </div>
-              ))}
+                {lastOfSport && sport && sportCount < sport.maxPlayers ? (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ width: '100%' }}
+                    onClick={() => addSportPlayer(sport.id)}
+                  >
+                    <Plus size={14} /> Add {sport.name} player
+                  </button>
+                ) : null}
+                </Fragment>
+                );
+              })}
             </div>
             )}
 
