@@ -2528,13 +2528,28 @@ export default function RegisterPage({ params }: PageProps) {
                           <span className={styles.sportOptionName}>{s.name}</span>
                           <span className={styles.sportOptionMeta}>
                             {s.minPlayers === s.maxPlayers ? s.minPlayers : `${s.minPlayers}–${s.maxPlayers}`} players
-                            {s.maleCount || s.femaleCount
-                              ? ` (${[s.maleCount ? `${s.maleCount} male` : '', s.femaleCount ? `${s.femaleCount} female` : '']
-                                  .filter(Boolean)
-                                  .join(' + ')})`
-                              : ''}
                             {s.description ? ` · ${s.description}` : ''}
                           </span>
+                          {s.maleCount || s.femaleCount ? (
+                            <span
+                              style={{
+                                display: 'block',
+                                width: 'fit-content',
+                                marginTop: '0.35rem',
+                                padding: '0.2rem 0.6rem',
+                                borderRadius: '999px',
+                                fontSize: '0.8rem',
+                                fontWeight: 700,
+                                color: '#fbbf24',
+                                background: 'rgba(251, 191, 36, 0.12)',
+                                border: '1px solid rgba(251, 191, 36, 0.45)',
+                              }}
+                            >
+                              Required: {[s.maleCount ? `${s.maleCount} Male` : '', s.femaleCount ? `${s.femaleCount} Female` : '']
+                                .filter(Boolean)
+                                .join(' + ')}
+                            </span>
+                          ) : null}
                         </span>
                         <span className={styles.sportOptionFee}>
                           {feeMode === 'sport' && !payable.freeEntry ? `₹${s.fee.toLocaleString('en-IN')}` : ''}
@@ -2986,12 +3001,27 @@ export default function RegisterPage({ params }: PageProps) {
                     <span style={{ fontWeight: 400, fontSize: '0.85rem', color: 'var(--muted)' }}>
                       {sportCount}/{sport.maxPlayers} players
                       {sport.minPlayers !== sport.maxPlayers ? ` · min ${sport.minPlayers}` : ''}
-                      {sport.maleCount || sport.femaleCount
-                        ? ` · ${[sport.maleCount ? `${sport.maleCount} male` : '', sport.femaleCount ? `${sport.femaleCount} female` : '']
-                            .filter(Boolean)
-                            .join(' + ')} required`
-                        : ''}
                     </span>
+                    {sport.maleCount || sport.femaleCount ? (
+                            <span
+                              style={{
+                                display: 'block',
+                                width: 'fit-content',
+                                marginTop: '0.35rem',
+                                padding: '0.2rem 0.6rem',
+                                borderRadius: '999px',
+                                fontSize: '0.8rem',
+                                fontWeight: 700,
+                                color: '#fbbf24',
+                                background: 'rgba(251, 191, 36, 0.12)',
+                                border: '1px solid rgba(251, 191, 36, 0.45)',
+                              }}
+                            >
+                              Required: {[sport.maleCount ? `${sport.maleCount} Male` : '', sport.femaleCount ? `${sport.femaleCount} Female` : '']
+                                .filter(Boolean)
+                                .join(' + ')}
+                            </span>
+                          ) : null}
                   </h3>
                 ) : null}
                 <div className={`glass-panel ${styles.playerCard} animate-slide-in-right delay-${Math.min(idx * 100, 400)}`}>
