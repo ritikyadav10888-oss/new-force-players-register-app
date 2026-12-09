@@ -2528,6 +2528,11 @@ export default function RegisterPage({ params }: PageProps) {
                           <span className={styles.sportOptionName}>{s.name}</span>
                           <span className={styles.sportOptionMeta}>
                             {s.minPlayers === s.maxPlayers ? s.minPlayers : `${s.minPlayers}–${s.maxPlayers}`} players
+                            {s.maleCount || s.femaleCount
+                              ? ` (${[s.maleCount ? `${s.maleCount} male` : '', s.femaleCount ? `${s.femaleCount} female` : '']
+                                  .filter(Boolean)
+                                  .join(' + ')})`
+                              : ''}
                             {s.description ? ` · ${s.description}` : ''}
                           </span>
                         </span>
