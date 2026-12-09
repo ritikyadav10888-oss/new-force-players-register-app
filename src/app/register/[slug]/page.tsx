@@ -336,7 +336,7 @@ export default function RegisterPage({ params }: PageProps) {
           organizerName: data.organizer_name ?? '',
           organizerPhone: data.organizer_phone ?? '',
           registrationDeadline: data.registration_deadline,
-          banner: data.banner_url || '/tournament-banner.png',
+          banner: data.banner_url || '',
           customFields: customFieldsLoaded,
           formConfig: mergedFormConfig,
           status: data.status || 'Active',
