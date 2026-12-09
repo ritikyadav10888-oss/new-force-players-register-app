@@ -3165,6 +3165,11 @@ export default function RegisterPage({ params }: PageProps) {
                   <p style={{ margin: '0.4rem 0', color: '#cbd5e1' }}><strong>Team Name:</strong> {teamInfo.name}</p>
                   <p style={{ margin: '0.4rem 0', color: '#cbd5e1' }}><strong>Team Representative Name:</strong> {teamInfo.representative}</p>
                   <p style={{ margin: '0.4rem 0', color: '#cbd5e1' }}><strong>Contact Number:</strong> {teamInfo.contact}</p>
+                  {parseCustomFields(tournament.teamCustomFields).map((field) => (
+                    <p key={field.id} style={{ margin: '0.4rem 0', color: '#cbd5e1' }}>
+                      <strong>{field.label}:</strong> {teamFieldValues[field.label] || '—'}
+                    </p>
+                  ))}
                 </>
               ) : (
                 <p style={{ margin: '0.4rem 0', color: '#94a3b8', fontSize: '0.9rem' }}>
@@ -3189,14 +3194,46 @@ export default function RegisterPage({ params }: PageProps) {
               <>
               <p style={{ margin: '0.4rem 0', color: '#cbd5e1', borderBottom: '1px solid var(--border)', paddingBottom: '0.75rem', marginBottom: '0.75rem' }}>
                 <strong>{isSoloDoubles ? 'Players:' : showPlayerRoster ? 'Roster Size:' : 'Form:'}</strong>{' '}
-                {isSoloDoubles ? 'You + Partner' : showPlayerRoster ? `${playerCount} players` : selectedEntryForm?.name || 'This form'}
+                {isSoloDoubles
+                  ? 'You + Partner'
+                  : perPlayerSports
+                    ? `${mergeSamePlayers(teamPlayers.slice(0, playerCount)).length} players in ${payable.selected.length} sport${payable.selected.length === 1 ? '' : 's'}`
+                    : showPlayerRoster
+                      ? `${playerCount} players`
+                      : selectedEntryForm?.name || 'This form'}
               </p>
               
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                 <p style={{ fontSize: '0.9rem', color: 'var(--theme-color)', fontWeight: 600 }}>
                   {isSoloDoubles ? 'Player Details:' : showPlayerRoster ? 'Roster Details:' : 'Form details:'}
                 </p>
-                {teamPlayers.slice(0, showPlayerRoster ? playerCount : 1).map((p, idx) => (
+                {perPlayerSports ? payable.selected.map((sport) => {
+                  const roster = teamPlayers.slice(0, playerCount).filter((p) => sportOfPlayer(p) === sport.id);
+                  const males = roster.filter((p) => p.gender === 'Male').length;
+                  const females = roster.filter((p) => p.gender === 'Female').length;
+                  return (
+                    <div key={sport.id} style={{ borderLeft: '2px solid var(--theme-color)', paddingLeft: '0.75rem' }}>
+                      <p style={{ margin: '0 0 0.35rem', color: '#e2e8f0', fontWeight: 700 }}>
+                        {sport.name}
+                        <span style={{ fontWeight: 400, color: '#94a3b8', fontSize: '0.85rem' }}>
+                          {' '}· {roster.length} players · {males} Male, {females} Female
+                          {feeMode === 'sport' && !payable.freeEntry ? ` · ₹${sport.fee.toLocaleString('en-IN')}` : ''}
+                        </span>
+                      </p>
+                      <ol style={{ margin: 0, paddingLeft: '1.25rem', color: '#cbd5e1', fontSize: '0.9rem' }}>
+                        {roster.map((p, i) => (
+                          <li key={i}>
+                            {p.name || 'Unnamed'}
+                            <span style={{ color: '#94a3b8' }}>
+                              {p.gender ? ` · ${p.gender}` : ''}
+                              {p.phone ? ` · ${String(p.phone).slice(-4).padStart(String(p.phone).length, '•')}` : ''}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  );
+                }) : teamPlayers.slice(0, showPlayerRoster ? playerCount : 1).map((p, idx) => (
                   <div key={idx} style={{ fontSize: '0.9rem', color: '#cbd5e1', paddingLeft: '0.5rem', borderLeft: '2px solid var(--theme-color)' }}>
                     <strong>
                       {isSoloDoubles
