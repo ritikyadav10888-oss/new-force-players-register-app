@@ -17,6 +17,8 @@ type Props = {
   teamMinPlayers?: number;
   teamMaxPlayers?: number;
   feeEnabled?: boolean;
+  /** Each team sport keeps its own min/max instead of the tournament team bounds. */
+  perSportBounds?: boolean;
 };
 
 type FormatTypeOption = {
@@ -109,6 +111,7 @@ export function SportsConfigEditor({
   teamMinPlayers = 1,
   teamMaxPlayers = 11,
   feeEnabled = true,
+  perSportBounds = false,
 }: Props) {
   const [presetKey, setPresetKey] = useState('cricket');
   const teamMin = Math.max(1, Number(teamMinPlayers) || 1);
@@ -120,6 +123,7 @@ export function SportsConfigEditor({
 
   // Keep team-sport capacity in sync with tournament Min/Max Players Per Team.
   useEffect(() => {
+    if (perSportBounds) return;
     const current = sportsRef.current;
     let changed = false;
     const next = current.map((s) => {
@@ -128,7 +132,7 @@ export function SportsConfigEditor({
       return synced;
     });
     if (changed) onSportsChangeRef.current(next);
-  }, [teamMin, teamMax]);
+  }, [teamMin, teamMax, perSportBounds]);
 
   const updateSport = (id: string, patch: Partial<SportEntry>) => {
     onSportsChange(
@@ -143,10 +147,13 @@ export function SportsConfigEditor({
           next.minPlayers = 2;
           next.maxPlayers = 2;
           next.teams = undefined;
-        } else {
+        } else if (!perSportBounds || s.entryType !== 'team') {
           next.minPlayers = teamMin;
           next.maxPlayers = teamMax;
           next.teams = undefined;
+        } else {
+          next.minPlayers = Math.max(1, Math.round(Number(next.minPlayers) || 1));
+          next.maxPlayers = Math.max(next.minPlayers, Math.round(Number(next.maxPlayers) || next.minPlayers));
         }
         return next;
       })
@@ -490,7 +497,31 @@ export function SportsConfigEditor({
                 />
               </label>
 
-              {s.entryType === 'team' && (
+              {s.entryType === 'team' && perSportBounds && (
+                <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.8rem' }}>
+                    Min players
+                    <input
+                      type="number"
+                      min={1}
+                      value={s.minPlayers}
+                      onChange={(e) => updateSport(s.id, { minPlayers: Number(e.target.value) })}
+                      style={{ width: '6rem' }}
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.8rem' }}>
+                    Max players
+                    <input
+                      type="number"
+                      min={s.minPlayers}
+                      value={s.maxPlayers}
+                      onChange={(e) => updateSport(s.id, { maxPlayers: Number(e.target.value) })}
+                      style={{ width: '6rem' }}
+                    />
+                  </label>
+                </div>
+              )}
+              {s.entryType === 'team' && !perSportBounds && (
                 <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--muted)' }}>
                   Roster capacity for {s.name || 'this sport'}: {teamMin}–{teamMax} players (from
                   team settings above).

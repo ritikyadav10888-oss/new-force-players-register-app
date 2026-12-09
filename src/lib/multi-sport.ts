@@ -220,7 +220,8 @@ export function buildFeeBreakdown(entries: SportEntry[]): FeeBreakdownItem[] {
 }
 
 /** Roster bounds from selected sports (highest min / highest max among team/doubles). */
-export function rosterBoundsForSelection(selected: SportEntry[]): {
+/** perPlayer: each player ticks their own sports, so the roster can hold every sport's max (sum). */
+export function rosterBoundsForSelection(selected: SportEntry[], perPlayer = false): {
   minPlayers: number;
   maxPlayers: number;
   needsTeamSlot: boolean;
@@ -248,6 +249,7 @@ export function rosterBoundsForSelection(selected: SportEntry[]): {
     minPlayers = Math.max(minPlayers, s.minPlayers);
     maxPlayers = Math.max(maxPlayers, s.maxPlayers);
   }
+  if (perPlayer) maxPlayers = selected.reduce((sum, s) => sum + s.maxPlayers, 0);
 
   return {
     minPlayers,
@@ -504,3 +506,21 @@ export function seatsUsed(
   return occupancy[sport.id]?.[key] || 0;
 }
 
+
+/** Per-player sports mode: why the roster is invalid, or null. Players carry `sportIds`. */
+export function perPlayerSportsError(
+  selected: SportEntry[],
+  players: { name?: string; sportIds?: unknown }[]
+): string | null {
+  const ids = (p: { sportIds?: unknown }) =>
+    Array.isArray(p.sportIds) ? p.sportIds.filter((id) => selected.some((s) => s.id === id)) : [];
+  const idx = players.findIndex((p) => ids(p).length === 0);
+  if (idx !== -1) return `Pick at least one sport for player ${idx + 1}.`;
+  for (const s of selected) {
+    const n = players.filter((p) => ids(p).includes(s.id)).length;
+    if (n < s.minPlayers || n > s.maxPlayers) {
+      return `${s.name} needs ${s.minPlayers === s.maxPlayers ? s.minPlayers : `${s.minPlayers}–${s.maxPlayers}`} players. You picked ${n}.`;
+    }
+  }
+  return null;
+}

@@ -134,6 +134,7 @@ export default function EditTournament({ params }: PageProps) {
   });
   const [ageCategorySection, setAgeCategorySection] = useState<FormSectionCopy>({});
   const [sportsSection, setSportsSection] = useState<FormSectionCopy>({});
+  const [perPlayerSports, setPerPlayerSports] = useState(false);
   const [disciplineSection, setDisciplineSection] = useState<FormSectionCopy>({});
   const [formConfig, setFormConfig] = useState(DEFAULT_FORM_CONFIG);
   const [fieldOrder, setFieldOrder] = useState<string[]>(() => [...DEFAULT_FIELD_ORDER]);
@@ -285,6 +286,7 @@ export default function EditTournament({ params }: PageProps) {
             ageCategorySection: rawAgeSection,
             sportsSection: rawSportsSection,
             disciplineSection: rawDisciplineSection,
+            perPlayerSports: rawPerPlayerSports,
             entryForms: rawEntryForms,
             ...restFc
           } = rawFc;
@@ -292,6 +294,7 @@ export default function EditTournament({ params }: PageProps) {
           setEligibilityMatrix(parseEligibilityMatrix(rawMatrix));
           setAgeCategorySection(parseFormSectionCopy(rawAgeSection));
           setSportsSection(parseFormSectionCopy(rawSportsSection));
+          setPerPlayerSports(rawPerPlayerSports === true);
           setDisciplineSection(parseFormSectionCopy(rawDisciplineSection));
           setFormConfig({
             ...DEFAULT_FORM_CONFIG,
@@ -436,7 +439,9 @@ export default function EditTournament({ params }: PageProps) {
     const teamMin = Math.max(1, Number(formData.minPlayers) || 1);
     const teamMax = Math.max(teamMin, Number(formData.maxPlayers) || teamMin);
     const cleanedSports = cleanedSportsRaw.map((s) =>
-      s.entryType === 'team' ? { ...s, minPlayers: teamMin, maxPlayers: teamMax } : s
+      s.entryType === 'team' && !(perPlayerSports && sportsConfig.length > 1)
+        ? { ...s, minPlayers: teamMin, maxPlayers: teamMax }
+        : s
     );
     const cleanedTeams = flattenTeamsFromSports(cleanedSports);
     const cleanedAgeCategories = cleanAgeCategoriesForSave(ageCategories);
@@ -520,6 +525,7 @@ export default function EditTournament({ params }: PageProps) {
         sportsSection: cleanedSportsSection,
         disciplineSection: cleanedDisciplineSection,
         entryForms: cleanEntryFormsForSave(entryForms),
+        perPlayerSports: perPlayerSports && sportsConfig.length > 1,
       }),
       banner_url: banner,
       sponsors: normalizeSponsorsForSave(sponsors),
@@ -827,7 +833,21 @@ export default function EditTournament({ params }: PageProps) {
               teamMinPlayers={Number(formData.minPlayers) || 1}
               teamMaxPlayers={Number(formData.maxPlayers) || 11}
               feeEnabled={feeMode === 'sport'}
+              perSportBounds={perPlayerSports && sportsConfig.length > 1}
             />
+            {sportsConfig.length > 1 ? (
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', margin: '0.75rem 0' }}>
+                <input
+                  type="checkbox"
+                  checked={perPlayerSports}
+                  onChange={(e) => setPerPlayerSports(e.target.checked)}
+                  style={{ width: '16px', height: '16px', accentColor: 'var(--primary)' }}
+                />
+                <span>
+                  Team picks sports on page 1, then ticks which players play each sport (set team sports to Entry type = Team)
+                </span>
+              </label>
+            ) : null}
             {sportsConfig.length > 0 ? (
               <div className={styles.sectionCopyFields}>
                 <label className={styles.sectionCopyField}>

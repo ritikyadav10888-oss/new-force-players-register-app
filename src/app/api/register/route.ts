@@ -9,6 +9,7 @@ import {
   isSoloTournamentType,
   parsePrecreatedTeams,
   parseSportsConfig,
+  perPlayerSportsError,
   resolveTeamsBySport,
   rosterBoundsForSelection,
   seatsRemaining,
@@ -166,10 +167,11 @@ export async function POST(request: Request) {
     }
 
     const soloForced = isSoloTournamentType(trn.type);
+    const perPlayerSports = formConfigRecord.perPlayerSports === true && feeResolved.multi && !soloForced;
     const bounds = soloForced
       ? soloTournamentRosterBounds(feeResolved.selected)
       : feeResolved.multi
-        ? rosterBoundsForSelection(feeResolved.selected)
+        ? rosterBoundsForSelection(feeResolved.selected, perPlayerSports)
         : {
             minPlayers: trn.type === 'Team' ? Number(trn.min_players) || 1 : 1,
             maxPlayers: Number(trn.max_players) || 1,
@@ -232,11 +234,14 @@ export async function POST(request: Request) {
           const teamName = teamResolve.teamsBySport[sport.id];
           if (!teamName) continue;
           const left = seatsRemaining(sport, teamName, occupancy);
-          if (incomingPlayers > left) {
+          const incoming = perPlayerSports
+            ? body.players.filter((p: { sportIds?: unknown }) => Array.isArray(p?.sportIds) && p.sportIds.includes(sport.id)).length
+            : incomingPlayers;
+          if (incoming > left) {
             const used = seatsUsed(sport, teamName, occupancy);
             return NextResponse.json(
               {
-                error: `${sport.name} team "${teamName}" is full or nearly full (${used}/${sport.maxPlayers}). Cannot add ${incomingPlayers} more player(s) — only ${left} seat(s) left.`,
+                error: `${sport.name} team "${teamName}" is full or nearly full (${used}/${sport.maxPlayers}). Cannot add ${incoming} more player(s) — only ${left} seat(s) left.`,
                 teamFull: true,
               },
               { status: 409 }
@@ -256,6 +261,11 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+    }
+
+    if (perPlayerSports && Array.isArray(body.players)) {
+      const sportsErr = perPlayerSportsError(feeResolved.selected, body.players);
+      if (sportsErr) return NextResponse.json({ error: sportsErr }, { status: 400 });
     }
 
     body.selectedSports = feeResolved.selected.map((s) => s.id);

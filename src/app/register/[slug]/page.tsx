@@ -44,6 +44,7 @@ import {
   teamSportsFromSelection,
   type SportEntry,
   type TeamOccupancyMap,
+  perPlayerSportsError,
 } from '@/lib/multi-sport';
 import TeamInviteStartClient from '@/components/team-invite/TeamInviteStartClient';
 import {
@@ -656,7 +657,10 @@ export default function RegisterPage({ params }: PageProps) {
     const sportsCfg = parseSportsConfig(tournament?.sportsConfig);
     const multi = isMultiSportMode(sportsCfg);
     const bounds = multi
-      ? rosterBoundsForSelection(resolveSelectedSports(sportsCfg, selectedSportIds))
+      ? rosterBoundsForSelection(
+          resolveSelectedSports(sportsCfg, selectedSportIds),
+          (tournament?.formConfig as { perPlayerSports?: unknown } | undefined)?.perPlayerSports === true
+        )
       : null;
     const minCount = Math.max(1, multi ? bounds?.minPlayers || 1 : tournament.minPlayers || 1);
     const maxCount = multi ? bounds?.maxPlayers || 10 : tournament.maxPlayers || 10;
@@ -1129,10 +1133,14 @@ export default function RegisterPage({ params }: PageProps) {
       return;
     }
 
+    const perPlayerPay =
+      (tournament.formConfig as { perPlayerSports?: unknown } | undefined)?.perPlayerSports === true &&
+      multiPay &&
+      !soloForcedPay;
     const payBounds = soloForcedPay
       ? soloBoundsPay!
       : multiPay
-        ? rosterBoundsForSelection(payablePay.selected)
+        ? rosterBoundsForSelection(payablePay.selected, perPlayerPay)
         : { needsTeamSlot: false, hasTeamSport: false, minPlayers: 1, maxPlayers: 99 };
     const requireTeamIdentityPay = selectedEntryForm?.showTeamInfo === false
       ? false
@@ -1142,6 +1150,14 @@ export default function RegisterPage({ params }: PageProps) {
           ? Boolean(payBounds.hasTeamSport)
           : tournament.type === 'Team';
     const rosterSize = selectedEntryForm?.showPlayerForm === false ? 1 : playerCount;
+    if (perPlayerPay && isTeamFlow) {
+      const sportsErr = perPlayerSportsError(payablePay.selected, teamPlayers.slice(0, rosterSize));
+      if (sportsErr) {
+        toast.error(sportsErr);
+        setSubmitting(false);
+        return;
+      }
+    }
     const firstPlayer = isTeamFlow ? teamPlayers[0] : individualPlayer;
     let resolvedTeamName = isTeamFlow
       ? requireTeamIdentityPay
@@ -1274,7 +1290,11 @@ export default function RegisterPage({ params }: PageProps) {
       allRounderType: string;
       sportProfiles?: SportProfilesMap;
       customValues: Record<string, string>;
+      sportIds?: string[];
     }) => {
+      const playerSports = perPlayerPay
+        ? payablePay.selected.filter((s) => p.sportIds?.includes(s.id))
+        : [];
       const kinds = profileKindsForRegistration({
         multiSport: isMultiSportMode((tournament.sportsConfig || []) as SportEntry[]),
         selected: payablePay.selected,
@@ -1329,7 +1349,10 @@ export default function RegisterPage({ params }: PageProps) {
           legacy.allRounderType
         ),
         sportProfiles: profiles,
-        customValues: p.customValues,
+        customValues: perPlayerPay
+          ? { ...p.customValues, 'Player Sports': playerSports.map((s) => s.name).join(', ') }
+          : p.customValues,
+        ...(perPlayerPay ? { sportIds: playerSports.map((s) => s.id) } : {}),
       };
     };
 
@@ -1740,6 +1763,12 @@ export default function RegisterPage({ params }: PageProps) {
     ? filterSportsByDisciplines(afterEligibility, selectedDisciplines)
     : afterEligibility;
   const multiSport = isMultiSportMode(sportsConfig);
+  // Team picks sports on page 1; each player then ticks the sports they play.
+  const perPlayerSports =
+    formConfigRaw.perPlayerSports === true &&
+    multiSport &&
+    !isSoloTournamentType(tournament.type) &&
+    sportsConfig.some((s) => s.entryType === 'team');
   const feeMode = resolveTournamentFeeMode({
     formConfig: tournament.formConfig,
     sportsConfig,
@@ -1749,7 +1778,7 @@ export default function RegisterPage({ params }: PageProps) {
   const payable = applyEntryFormCharge(resolveTournamentPayable({
     feeMode,
     legacyFee: Number(tournament.fee) || 0,
-    sportsConfig: eligibleSportsConfig,
+    sportsConfig: perPlayerSports ? sportsConfig : eligibleSportsConfig,
     selectedSportIds,
     ageCategories: tournament.ageCategories as AgeCategoryDef[] | undefined,
     selectedAgeCategoryId,
@@ -1766,7 +1795,7 @@ export default function RegisterPage({ params }: PageProps) {
     tournament.id === '582988e0-efbb-4784-94d5-de74b5bfd693' ||
     String(tournament.name || '').trim().toLowerCase() === 'aurus premier championship';
   const multiBounds = multiSport
-    ? rosterBoundsForSelection(payable.selected)
+    ? rosterBoundsForSelection(payable.selected, perPlayerSports)
     : null;
   const soloForced = isSoloTournamentType(tournament.type);
   const soloBounds = soloForced
@@ -1777,7 +1806,7 @@ export default function RegisterPage({ params }: PageProps) {
   const isTeam = soloForced
     ? Boolean(soloBounds && !soloBounds.individualOnly)
     : multiSport
-      ? Boolean(multiBounds && !multiBounds.individualOnly)
+      ? perPlayerSports || Boolean(multiBounds && !multiBounds.individualOnly)
       : tournament.type === 'Team';
   const showPlayerRoster = !selectedEntryForm || selectedEntryForm.showPlayerForm !== false;
   const requireTeamIdentity = selectedEntryForm?.showTeamInfo === false
@@ -1785,7 +1814,7 @@ export default function RegisterPage({ params }: PageProps) {
     : soloForced
       ? false
       : multiSport
-        ? Boolean(multiBounds?.hasTeamSport)
+        ? perPlayerSports || Boolean(multiBounds?.hasTeamSport)
         : tournament.type === 'Team';
   const needsPlayerTeamNames = requireTeamIdentity && Boolean(multiBounds?.needsTeamSlot);
   const selectedTeamSports = multiSport
@@ -1862,6 +1891,9 @@ export default function RegisterPage({ params }: PageProps) {
   };
 
   const step1ChecklistItems = [
+    ...(perPlayerSports
+      ? [{ id: 'sports', label: 'Pick at least one sport', done: selectedSportIds.length > 0 }]
+      : []),
     ...(overviewTerms
       ? [{ id: 'terms', label: 'Accept Terms & Conditions', done: termsAccepted }]
       : []),
@@ -2436,6 +2468,54 @@ export default function RegisterPage({ params }: PageProps) {
               </>
             ) : null}
 
+            {perPlayerSports ? (
+              <div className={styles.enrollmentStep}>
+                <div className={styles.enrollmentStepHeader}>
+                  <h3 className={styles.sportsPickerTitle}>{sportsSectionCopy.label || 'Pick your sports'}</h3>
+                  <p className={styles.sportsPickerHint}>
+                    {sportsSectionCopy.description ||
+                      'Tick every sport your team will play. You choose which players play each sport on the players step.'}
+                  </p>
+                </div>
+                <div className={styles.sportsOptions}>
+                  {sportsConfig.map((s) => {
+                    const checked = selectedSportIds.includes(s.id);
+                    return (
+                      <label
+                        key={s.id}
+                        className={`${styles.sportOption}${checked ? ` ${styles.sportOptionChecked}` : ''}`}
+                      >
+                        <input
+                          type="checkbox"
+                          className={styles.sportOptionCheck}
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedSportIds((prev) =>
+                              prev.includes(s.id) ? prev.filter((id) => id !== s.id) : [...prev, s.id]
+                            )
+                          }
+                        />
+                        <span className={styles.sportOptionBody}>
+                          <span className={styles.sportOptionName}>{s.name}</span>
+                          <span className={styles.sportOptionMeta}>
+                            {s.minPlayers === s.maxPlayers ? s.minPlayers : `${s.minPlayers}–${s.maxPlayers}`} players
+                            {s.description ? ` · ${s.description}` : ''}
+                          </span>
+                        </span>
+                        <span className={styles.sportOptionFee}>
+                          {feeMode === 'sport' && !payable.freeEntry ? `₹${s.fee.toLocaleString('en-IN')}` : ''}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <div className={styles.sportsPickerTotal}>
+                  <span className={styles.sportsPickerTotalLabel}>Total payable</span>
+                  <span className={styles.sportsPickerTotalAmount}>₹{feeAmount.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+            ) : null}
+
             {entryTypePicker}
             {registrationTypes.length > 0 && selectedEntryForm ? (
               <p className={styles.sportsPickerHint}>
@@ -2671,6 +2751,13 @@ export default function RegisterPage({ params }: PageProps) {
                 toast.error(`This tournament requires at least ${minRequired} players per team.`);
                 return;
               }
+              if (perPlayerSports) {
+                const sportsErr = perPlayerSportsError(payable.selected, teamPlayers.slice(0, playerCount));
+                if (sportsErr) {
+                  toast.error(sportsErr);
+                  return;
+                }
+              }
               if ((playerFormOnYes || selectedEntryForm?.openMode !== 'new') && config.cricketProfile?.required) {
                 for (let i = 0; i < (showPlayerRoster ? playerCount : 1); i++) {
                   const p = teamPlayers[i];
@@ -2750,6 +2837,15 @@ export default function RegisterPage({ params }: PageProps) {
                     ? 'Enter your details and your doubles partner’s details'
                     : !showPlayerRoster
                       ? 'Fill in this registration form'
+                      : perPlayerSports
+                        ? `Tick the sports each player plays. ${payable.selected
+                            .map((s) => {
+                              const n = teamPlayers
+                                .slice(0, playerCount)
+                                .filter((p) => p?.sportIds?.includes(s.id)).length;
+                              return `${s.name} ${n} (${s.minPlayers === s.maxPlayers ? s.minPlayers : `${s.minPlayers}–${s.maxPlayers}`})`;
+                            })
+                            .join(' · ')}`
                       : (rosterMin || 1) > 1
                         ? `Add ${rosterMin}–${rosterMax} players — this roster plays all selected sports`
                         : 'Fill in details for your team members — one roster for all selected sports'}
@@ -2870,7 +2966,42 @@ export default function RegisterPage({ params }: PageProps) {
                         }}
                       />
                     ) : null}
-                    {idx === 0 && (playerFormOnYes || selectedEntryForm?.openMode !== 'new') ? playerEventPicker : null}
+                    {perPlayerSports ? (
+                      <div className={styles.enrollmentStep} style={{ gridColumn: '1 / -1' }}>
+                        <h3 className={styles.sportsPickerTitle}>Sports this player plays *</h3>
+                        <div className={styles.sportsOptions}>
+                          {payable.selected.map((s) => {
+                            const checked = Boolean(player?.sportIds?.includes(s.id));
+                            return (
+                              <label
+                                key={s.id}
+                                className={`${styles.sportOption}${checked ? ` ${styles.sportOptionChecked}` : ''}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  className={styles.sportOptionCheck}
+                                  checked={checked}
+                                  onChange={() =>
+                                    setTeamPlayers((prev) =>
+                                      prev.map((p, i) => {
+                                        if (i !== idx) return p;
+                                        const ids: string[] = Array.isArray(p.sportIds) ? p.sportIds : [];
+                                        return {
+                                          ...p,
+                                          sportIds: ids.includes(s.id) ? ids.filter((id) => id !== s.id) : [...ids, s.id],
+                                        };
+                                      })
+                                    )
+                                  }
+                                />
+                                <span className={styles.sportOptionName}>{s.name}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : null}
+                    {idx === 0 && !perPlayerSports && (playerFormOnYes || selectedEntryForm?.openMode !== 'new') ? playerEventPicker : null}
                   </div>
                 </div>
               ))}
