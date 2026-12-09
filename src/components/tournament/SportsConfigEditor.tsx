@@ -519,6 +519,26 @@ export function SportsConfigEditor({
                       style={{ width: '6rem' }}
                     />
                   </label>
+                  <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.8rem' }}>
+                    Male players (exact, blank = any)
+                    <input
+                      type="number"
+                      min={0}
+                      value={s.maleCount || ''}
+                      onChange={(e) => updateSport(s.id, { maleCount: Number(e.target.value) || undefined })}
+                      style={{ width: '6rem' }}
+                    />
+                  </label>
+                  <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.8rem' }}>
+                    Female players (exact, blank = any)
+                    <input
+                      type="number"
+                      min={0}
+                      value={s.femaleCount || ''}
+                      onChange={(e) => updateSport(s.id, { femaleCount: Number(e.target.value) || undefined })}
+                      style={{ width: '6rem' }}
+                    />
+                  </label>
                 </div>
               )}
               {s.entryType === 'team' && !perSportBounds && (

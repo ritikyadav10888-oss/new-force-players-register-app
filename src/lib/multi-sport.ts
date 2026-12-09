@@ -21,6 +21,9 @@ export type SportEntry = {
   teams?: PrecreatedTeam[];
   /** Optional help text shown on the registration form under the event name */
   description?: string;
+  /** Team sports: exact number of male / female players required (e.g. relay 2 + 2). */
+  maleCount?: number;
+  femaleCount?: number;
 };
 
 export type PrecreatedTeam = {
@@ -99,6 +102,8 @@ export function parseSportsConfig(raw: unknown): SportEntry[] {
             : undefined,
       teams: entryType === 'team' ? parsePrecreatedTeams(o.teams) : undefined,
       ...(description ? { description } : {}),
+      ...(entryType === 'team' && Number(o.maleCount) > 0 ? { maleCount: Math.round(Number(o.maleCount)) } : {}),
+      ...(entryType === 'team' && Number(o.femaleCount) > 0 ? { femaleCount: Math.round(Number(o.femaleCount)) } : {}),
     });
   }
   return out;
@@ -510,7 +515,7 @@ export function seatsUsed(
 /** Per-player sports mode: why the roster is invalid, or null. Players carry `sportIds`. */
 export function perPlayerSportsError(
   selected: SportEntry[],
-  players: { name?: string; sportIds?: unknown }[]
+  players: { name?: string; gender?: unknown; sportIds?: unknown }[]
 ): string | null {
   const ids = (p: { sportIds?: unknown }) =>
     Array.isArray(p.sportIds) ? p.sportIds.filter((id) => selected.some((s) => s.id === id)) : [];
@@ -520,6 +525,11 @@ export function perPlayerSportsError(
     const n = players.filter((p) => ids(p).includes(s.id)).length;
     if (n < s.minPlayers || n > s.maxPlayers) {
       return `${s.name} needs ${s.minPlayers === s.maxPlayers ? s.minPlayers : `${s.minPlayers}–${s.maxPlayers}`} players. You picked ${n}.`;
+    }
+    for (const [g, need] of [['Male', s.maleCount], ['Female', s.femaleCount]] as const) {
+      if (!need) continue;
+      const have = players.filter((p) => ids(p).includes(s.id) && String(p.gender || '') === g).length;
+      if (have !== need) return `${s.name} needs exactly ${need} ${g.toLowerCase()} player${need === 1 ? '' : 's'}. You have ${have}.`;
     }
   }
   return null;

@@ -2981,6 +2981,11 @@ export default function RegisterPage({ params }: PageProps) {
                     <span style={{ fontWeight: 400, fontSize: '0.85rem', color: 'var(--muted)' }}>
                       {sportCount}/{sport.maxPlayers} players
                       {sport.minPlayers !== sport.maxPlayers ? ` · min ${sport.minPlayers}` : ''}
+                      {sport.maleCount || sport.femaleCount
+                        ? ` · ${[sport.maleCount ? `${sport.maleCount} male` : '', sport.femaleCount ? `${sport.femaleCount} female` : '']
+                            .filter(Boolean)
+                            .join(' + ')} required`
+                        : ''}
                     </span>
                   </h3>
                 ) : null}
