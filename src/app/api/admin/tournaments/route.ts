@@ -118,7 +118,7 @@ export async function POST(request: Request) {
     }
 
     const slug =
-      (typeof body.slug === 'string' && body.slug.trim()) ||
+      (typeof body.slug === 'string' && body.slug.trim().split('/').filter(Boolean).pop()) ||
       name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')

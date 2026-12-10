@@ -201,7 +201,7 @@ export async function PATCH(
        RETURNING *`,
       [
         id,
-        typeof body.slug === 'string' ? body.slug : null,
+        typeof body.slug === 'string' ? body.slug.trim().split('/').filter(Boolean).pop() || null : null,
         typeof body.name === 'string' ? body.name : null,
         typeof body.type === 'string' ? body.type : null,
         body.venue ?? null,
